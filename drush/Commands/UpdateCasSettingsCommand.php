@@ -1,11 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Drush\Commands;
 
 use Drupal\Core\Config\ConfigFactoryInterface;
-use Drush\Commands\AutowireTrait;
 use Drush\Style\DrushStyle;
-use Override;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -17,6 +17,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 )]
 final class UpdateCasSettingsCommand extends Command
 {
+
     use AutowireTrait;
 
     public const string NAME = 'osu:cas-settings-update';
@@ -27,21 +28,8 @@ final class UpdateCasSettingsCommand extends Command
         return parent::__construct();
     }
 
-    #[Override]
-    public function execute(InputInterface $input, OutputInterface $output): int
-    {
-        $this->doExecute($input, $output);
-        $io = new DrushStyle($input, $output);
-        $io->success('Updated CAS Settings.');
-        return Command::SUCCESS;
-    }
-
     /**
      * Update CAS Settings that are missing.
-     *
-     * @param InputInterface $input
-     * @param OutputInterface $output
-     * @return void
      */
     public function doExecute(InputInterface $input, OutputInterface $output): void
     {
@@ -57,4 +45,15 @@ final class UpdateCasSettingsCommand extends Command
         $casSettings->set('user_accounts', $casUserSettings);
         $casSettings->save();
     }
+
+    #[\Override]
+    public function execute(InputInterface $input, OutputInterface $output): int
+    {
+        $this->doExecute($input, $output);
+        $io = new DrushStyle($input, $output);
+        $io->success('Updated CAS Settings.');
+
+        return Command::SUCCESS;
+    }
+
 }

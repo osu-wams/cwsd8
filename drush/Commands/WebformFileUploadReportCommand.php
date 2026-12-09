@@ -1,14 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Drush\Commands;
 
 use Consolidation\OutputFormatters\FormatterManager;
 use Consolidation\OutputFormatters\StructuredData\RowsOfFields;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drush\Attributes as CLI;
-use Drush\Commands\AutowireTrait;
 use Drush\Formatters\FormatterTrait;
-use Override;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -22,6 +22,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 #[CLI\Formatter(returnType: RowsOfFields::class, defaultFormatter: 'table')]
 final class WebformFileUploadReportCommand extends Command
 {
+
     use AutowireTrait;
     use FormatterTrait;
 
@@ -34,11 +35,12 @@ final class WebformFileUploadReportCommand extends Command
         parent::__construct();
     }
 
-    #[Override]
+    #[\Override]
     public function execute(InputInterface $input, OutputInterface $output): int
     {
         $data = $this->doExecute($input, $output);
         $this->writeFormattedOutput($input, $output, $data);
+
         return Command::SUCCESS;
     }
 
@@ -47,28 +49,32 @@ final class WebformFileUploadReportCommand extends Command
      */
     protected function doExecute(InputInterface $input, OutputInterface $output): RowsOfFields
     {
-        $webforms = $this->entityTypeManager->getStorage("webform")->loadMultiple();
+        $webforms = $this->entityTypeManager->getStorage('webform')->loadMultiple();
         $rows = [];
+
         /**
          * @var \Drupal\webform\Entity\Webform $webformEntity
          */
         foreach ($webforms as $webformId => $webformEntity) {
             $fileElements = $webformEntity->getElementsManagedFiles();
             $allElementsRaw = $webformEntity->getElementsRaw();
-            if (count($fileElements) > 0) {
+
+            if (\count($fileElements) > 0) {
                 $rows[$webformId] = [
-                    'wid' => $webformId,
-                    'status' => $webformEntity->get("status"),
-                    'archive' => $webformEntity->get("archive"),
+                'wid' => $webformId,
+                'status' => $webformEntity->get('status'),
+                'archive' => $webformEntity->get('archive'),
                 ];
-            } elseif (str_contains($allElementsRaw, 'media_library')) {
+            }
+            elseif (str_contains($allElementsRaw, 'media_library')) {
                 $rows[$webformId] = [
-                    'wid' => $webformId,
-                    'status' => $webformEntity->get("status"),
-                    'archive' => $webformEntity->get("archive"),
+                'wid' => $webformId,
+                'status' => $webformEntity->get('status'),
+                'archive' => $webformEntity->get('archive'),
                 ];
             }
         }
+
         return new RowsOfFields($rows);
     }
 
