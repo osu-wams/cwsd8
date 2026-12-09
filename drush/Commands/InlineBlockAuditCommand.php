@@ -30,6 +30,8 @@ final class InlineBlockAuditCommand extends Command
 
     public const string NAME = 'osu:layout-audit';
 
+    private const int BATCH_SIZE = 50;
+
     public function __construct(
         private readonly EntityTypeManagerInterface $entityTypeManager,
         private readonly InlineBlockUsageInterface $inlineBlockUsage,
@@ -59,30 +61,36 @@ final class InlineBlockAuditCommand extends Command
         }
 
         $nids = $query->execute();
-        /**
-         * @var \Drupal\node\Entity\Node[] $nodes
-         */
-        $nodes = $nodeStorage->loadMultiple($nids);
 
-        foreach ($nodes as $defaultNode) {
-            $nid = $defaultNode->id();
-            // Create an array of our Default Revision.
-            $revisions = [$defaultNode->getRevisionId() => $defaultNode];
-            // Get the latest revsion ID of a node to check if we have drafts.
-            $latestRevisionId = $nodeStorage->getLatestRevisionId($nid);
+        foreach (array_chunk($nids, self::BATCH_SIZE) as $batch) {
+            /**
+             * @var \Drupal\node\Entity\Node[] $nodes
+             */
+            $nodes = $nodeStorage->loadMultiple($batch);
 
-            // This adds the possible draft revisions to the array for checking.
-            if ($latestRevisionId && $latestRevisionId !== $defaultNode->getRevisionId()) {
-                $latestNode = $nodeStorage->loadRevision($latestRevisionId);
+            foreach ($nodes as $defaultNode) {
+                $nid = $defaultNode->id();
+                // Create an array of our Default Revision.
+                $revisions = [$defaultNode->getRevisionId() => $defaultNode];
+                // Get the latest revsion ID of a node to check if we have drafts.
+                $latestRevisionId = $nodeStorage->getLatestRevisionId($nid);
 
-                if ($latestNode) {
-                    $revisions[$latestRevisionId] = $latestNode;
+                // This adds the possible draft revisions to the array for checking.
+                if ($latestRevisionId && $latestRevisionId !== $defaultNode->getRevisionId()) {
+                    $latestNode = $nodeStorage->loadRevision($latestRevisionId);
+
+                    if ($latestNode) {
+                        $revisions[$latestRevisionId] = $latestNode;
+                    }
+                }
+
+                foreach ($revisions as $node) {
+                    $this->auditNode($node, $blockStorage, $input, $output);
                 }
             }
-
-            foreach ($revisions as $node) {
-                $this->auditNode($node, $blockStorage, $input, $output);
-            }
+            // Clear caches of all the nodes we touched.
+            $nodeStorage->resetCache(array_keys($nodes));
+            $blockStorage->resetCache();
         }
 
         return Command::SUCCESS;
@@ -148,22 +156,22 @@ final class InlineBlockAuditCommand extends Command
         $info = $this->inlineBlockUsage->getUsage($block->id());
 
         if (!$info) {
-            $output->writeln(
-                "MISSING: Node {$nid} (revision {$nodeRevisionId}), block {$block->id()}, revision {$blockRevisionId}"
-            );
-
             if ($input->getOption('fix')) {
                 $this->inlineBlockUsage->addUsage($block->id(), $node);
 
                 $output->writeln("FIXED: Node {$nid}, block {$block->id()}");
+            }
+            else {
+                $output->writeln(
+                    "MISSING: Node {$nid} (revision {$nodeRevisionId}), block {$block->id()}, revision {$blockRevisionId}"
+                );
             }
         }
         elseif ($info->layout_entity_type !== 'node'
             || (string) $info->layout_entity_id !== (string) $nid
         ) {
             $output->writeln(
-                "MISMATCH: Node {$nid}, block {$block->id()}, "
-                . "recorded owner {$info->layout_entity_type}:{$info->layout_entity_id}"
+                "MISMATCH: Node {$nid}, block {$block->id()}, recorded owner {$info->layout_entity_type}:{$info->layout_entity_id}"
             );
         }
     }
