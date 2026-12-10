@@ -1,14 +1,11 @@
 diff --git a/.htaccess b/.htaccess
-index 902f3cb109d..780adcdf088 100644
+index 5e1dd0c51d8..ca1e1c64b89 100644
 --- a/.htaccess
 +++ b/.htaccess
-@@ -22,6 +22,16 @@ DirectoryIndex index.php index.html index.htm
- AddType image/svg+xml svg svgz
- AddEncoding gzip svgz
+@@ -25,6 +25,13 @@ AddEncoding gzip svgz
+ # Add correct encoding for webp.
+ AddType image/webp .webp
  
-+# Add webp MIME type so that Apache knows how to handle WebP images
-+AddType image/webp .webp
-+
 +# Add avif MIME type
 +AddType image/avif .avif
 +AddType image/avif-sequence .avifs
@@ -19,7 +16,7 @@ index 902f3cb109d..780adcdf088 100644
  # PHP settings that cannot be changed at runtime can be set here. See
  # sites/default/default.settings.php and
  # Drupal\Core\DrupalKernel::bootEnvironment() for settings that can be
-@@ -116,6 +126,40 @@ AddEncoding gzip svgz
+@@ -119,6 +126,40 @@ AddType image/webp .webp
    # uncomment the following line:
    # RewriteBase /
  
@@ -60,7 +57,7 @@ index 902f3cb109d..780adcdf088 100644
    # Redirect common PHP files to their new locations.
    RewriteCond %{REQUEST_URI} ^(.*)?/(install\.php) [OR]
    RewriteCond %{REQUEST_URI} ^(.*)?/(rebuild\.php)
-@@ -187,3 +231,9 @@ AddEncoding gzip svgz
+@@ -206,3 +247,9 @@ AddType image/webp .webp
    # Disable Proxy header, since it's an attack vector.
    RequestHeader unset Proxy
  </IfModule>

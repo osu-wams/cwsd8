@@ -1,0 +1,542 @@
+diff --git a/core/modules/layout_builder/src/Form/LayoutBuilderEntityViewDisplayForm.php b/core/modules/layout_builder/src/Form/LayoutBuilderEntityViewDisplayForm.php
+index a6cedf51c96eb22e1f0a9364cb80aa289986d3c9..22494799d8b1ddb8e510b20ee538258945885031 100644
+--- a/core/modules/layout_builder/src/Form/LayoutBuilderEntityViewDisplayForm.php
++++ b/core/modules/layout_builder/src/Form/LayoutBuilderEntityViewDisplayForm.php
+@@ -7,6 +7,7 @@
+ use Drupal\Core\Form\FormStateInterface;
+ use Drupal\field_ui\Form\EntityViewDisplayEditForm;
+ use Drupal\layout_builder\Entity\LayoutEntityDisplayInterface;
++use Drupal\layout_builder\LayoutDisplayHelperTrait;
+ use Drupal\layout_builder\Plugin\SectionStorage\OverridesSectionStorage;
+ use Drupal\layout_builder\SectionStorageInterface;
+ 
+@@ -18,6 +19,8 @@
+  */
+ class LayoutBuilderEntityViewDisplayForm extends EntityViewDisplayEditForm {
+ 
++  use LayoutDisplayHelperTrait;
++
+   /**
+    * The entity being used by this form.
+    *
+@@ -105,10 +108,20 @@ public function form(array $form, FormStateInterface $form_state) {
+       }
+       // Prevent turning off overrides while any exist.
+       if ($this->hasOverrides($this->entity)) {
+-        $form['layout']['enabled']['#disabled'] = TRUE;
+-        $form['layout']['enabled']['#description'] = $this->t('You must revert all customized layouts of this display before you can disable this option.');
+-        $form['layout']['allow_custom']['#disabled'] = TRUE;
+-        $form['layout']['allow_custom']['#description'] = $this->t('You must revert all customized layouts of this display before you can disable this option.');
++        $form['layout']['revert_warning'] = [
++          '#markup' => $this->t('Layout Builder is enabled for this view mode, and some content items have their layouts customized. Before Layout Builder can be disabled, you must revert these overrides.')
++        ];
++        $form['layout']['enabled']['#access'] = FALSE;
++        $form['layout']['allow_custom']['#access'] = FALSE;
++        $form['layout']['revert_all'] = [
++          '#type' => 'submit',
++          '#value' => $this->t('Revert layout overrides'),
++          '#button_type' => 'danger',
++          '#attributes' => [
++            'class' => ['button', 'button--danger'],
++          ],
++          '#submit' => ['::confirmRevertAll'],
++        ];
+         unset($form['layout']['allow_custom']['#states']);
+         unset($form['#entity_builders']['layout_builder']);
+       }
+@@ -169,14 +182,7 @@ protected function hasOverrides(LayoutEntityDisplayInterface $display) {
+     if (!$display->isOverridable()) {
+       return FALSE;
+     }
+-
+-    $entity_type = $this->entityTypeManager->getDefinition($display->getTargetEntityTypeId());
+-    $query = $this->entityTypeManager->getStorage($display->getTargetEntityTypeId())->getQuery()
+-      ->accessCheck(FALSE)
+-      ->exists(OverridesSectionStorage::FIELD_NAME);
+-    if ($bundle_key = $entity_type->getKey('bundle')) {
+-      $query->condition($bundle_key, $display->getTargetBundle());
+-    }
++    $query = $this->getOverrideQuery($display);
+     return (bool) $query->count()->execute();
+   }
+ 
+@@ -238,4 +244,16 @@ protected function buildExtraFieldRow($field_id, $extra_field) {
+     return parent::buildExtraFieldRow($field_id, $extra_field);
+   }
+ 
++  /**
++   * Send a user to the confirmation route with route params to get back here.
++   *
++   * @param array $form
++   *   An associative array containing the structure of the form.
++   * @param \Drupal\Core\Form\FormStateInterface $form_state
++   *   The current state of the form.
++   */
++  public function confirmRevertAll(array &$form, FormStateInterface $form_state) {
++    $form_state->setRedirectUrl($this->sectionStorage->getLayoutBuilderUrl('confirm_revert_all'));
++  }
++
+ }
+diff --git a/core/modules/layout_builder/src/Form/RevertAllConfirmForm.php b/core/modules/layout_builder/src/Form/RevertAllConfirmForm.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..fdad2e6ae818e73a51da5ea0c061a424d33f1003
+--- /dev/null
++++ b/core/modules/layout_builder/src/Form/RevertAllConfirmForm.php
+@@ -0,0 +1,166 @@
++<?php
++
++namespace Drupal\layout_builder\Form;
++
++use Drupal\Core\Batch\BatchBuilder;
++use Drupal\Core\Entity\EntityTypeManagerInterface;
++use Drupal\Core\Entity\FieldableEntityInterface;
++use Drupal\Core\Form\ConfirmFormBase;
++use Drupal\Core\Form\FormStateInterface;
++use Drupal\layout_builder\DefaultsSectionStorageInterface;
++use Drupal\layout_builder\LayoutDisplayHelperTrait;
++use Drupal\layout_builder\LayoutEntityHelperTrait;
++use Drupal\layout_builder\LayoutTempstoreRepository;
++use Symfony\Component\DependencyInjection\ContainerInterface;
++use Symfony\Component\HttpFoundation\RedirectResponse;
++
++/**
++ * Confirmation form when disabling layouts on an entity with overrides.
++ *
++ * @internal
++ *   Form classes are internal.
++ */
++class RevertAllConfirmForm extends ConfirmFormBase {
++
++  use LayoutDisplayHelperTrait;
++  use LayoutEntityHelperTrait;
++
++  /**
++   * The layout tempstore repository.
++   *
++   * @var \Drupal\layout_builder\LayoutTempstoreRepository
++   */
++  protected $layoutTempstoreRepository;
++
++  /**
++   * The entity type manager.
++   *
++   * @var \Drupal\Core\Entity\EntityTypeManagerInterface
++   */
++  protected $entityTypeManager;
++
++  /**
++   * The section storage.
++   *
++   * @var \Drupal\layout_builder\DefaultsSectionStorageInterface
++   */
++  protected $sectionStorage;
++
++  /**
++   * The entity being used by this form.
++   *
++   * @var \Drupal\layout_builder\Entity\LayoutEntityDisplayInterface
++   */
++  protected $entity;
++
++  /**
++   * {@inheritdoc}
++   */
++  public static function create(ContainerInterface $container) {
++    return new static(
++      $container->get('layout_builder.tempstore_repository'),
++      $container->get('entity_type.manager')
++    );
++  }
++
++  /**
++   * {@inheritdoc}
++   */
++  public function __construct(LayoutTempstoreRepository $layout_tempstore_repository, EntityTypeManagerInterface $entity_type_manager) {
++    $this->layoutTempstoreRepository = $layout_tempstore_repository;
++    $this->entityTypeManager = $entity_type_manager;
++  }
++
++  /**
++   * {@inheritdoc}
++   */
++  public function buildForm(array $form, FormStateInterface $form_state, DefaultsSectionStorageInterface $section_storage = NULL) {
++    $this->sectionStorage = $section_storage;
++    $this->entity = $this->sectionStorage->getContextValue('display');
++
++    // Mark this as an administrative page for JavaScript ("Back to site" link).
++    $form['#attached']['drupalSettings']['path']['currentPathIsAdmin'] = TRUE;
++    return parent::buildForm($form, $form_state);
++  }
++
++  /**
++   * {@inheritdoc}
++   */
++  public function getQuestion() {
++    return $this->t('Are you sure you want to revert all layouts to the default layout for this display?');
++  }
++
++  /**
++   * {@inheritdoc}
++   */
++  public function getCancelUrl() {
++    return $this->sectionStorage->getRedirectUrl();
++  }
++
++  /**
++   * {@inheritdoc}
++   */
++  public function getFormId() {
++    return 'layout_builder_revert_all';
++  }
++
++  /**
++   * {@inheritdoc}
++   */
++  public function submitForm(array &$form, FormStateInterface $form_state) {
++    $ids = $this->getOverrideQuery($this->entity)->execute();
++    $entities = $this->entityTypeManager
++      ->getStorage($this->entity->getTargetEntityTypeId())
++      ->loadMultiple($ids);
++
++    $batch_builder = (new BatchBuilder())
++      ->setTitle($this->t('Removing Layout Overrides'))
++      ->setFinishCallback([$this, 'revertEntityOverrideBatchFinished'])
++      ->setInitMessage($this->t('Starting'))
++      ->setProgressMessage($this->t('Processed @current out of @total.'))
++      ->setErrorMessage($this->t('An error was encountered'));
++
++    foreach ($entities as $entity_with_override) {
++      $batch_builder->addOperation([$this, 'revertEntityOverrideBatch'], [$entity_with_override]);
++    }
++
++    batch_set($batch_builder->toArray());
++  }
++
++  /**
++   * Batch process for removing layout overrides.
++   *
++   * @param \Drupal\Core\Entity\FieldableEntityInterface $entity_with_override
++   *   The entity with override that should be removed.
++   */
++  public function revertEntityOverrideBatch(FieldableEntityInterface $entity_with_override) {
++    $override_section_storage = $this->getSectionStorageForEntity($entity_with_override);
++    $override_section_storage->removeAllSections();
++    $override_section_storage->save();
++    $this->layoutTempstoreRepository->delete($override_section_storage);
++  }
++
++  /**
++   * When override revert batch process is complete.
++   *
++   * @param bool $success
++   *   Indicates whether the batch process was successful.
++   * @param array $results
++   *   Results information passed from the processing callback.
++   *
++   * @return \Symfony\Component\HttpFoundation\RedirectResponse
++   *   The redirect response after finishing the batch.
++   */
++  public function revertEntityOverrideBatchFinished($success, array $results) {
++    if ($success) {
++
++      $this->messenger()->addStatus($this->t('All overrides removed.'));
++    }
++    else {
++      $this->messenger()->addWarning($this->t('An error occurred while removing overrides, Layout Builder could not be disabled.'));
++    }
++
++    return new RedirectResponse($this->sectionStorage->getRedirectUrl()->setAbsolute()->toString());
++  }
++
++}
+diff --git a/core/modules/layout_builder/src/LayoutDisplayHelperTrait.php b/core/modules/layout_builder/src/LayoutDisplayHelperTrait.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..ba73e4f9887f0dd76fec67ea1d902584397c1cb4
+--- /dev/null
++++ b/core/modules/layout_builder/src/LayoutDisplayHelperTrait.php
+@@ -0,0 +1,40 @@
++<?php
++
++namespace Drupal\layout_builder;
++
++use Drupal\layout_builder\Entity\LayoutEntityDisplayInterface;
++use Drupal\layout_builder\Plugin\SectionStorage\OverridesSectionStorage;
++
++/**
++ * Methods to help with Layout Builder displays.
++ */
++trait LayoutDisplayHelperTrait {
++
++  /**
++   * The entity type manager.
++   *
++   * @var \Drupal\Core\Entity\EntityTypeManagerInterface
++   */
++  protected $entityTypeManager;
++
++  /**
++   * Formats the query for checking if this display has overridden entities.
++   *
++   * @param \Drupal\layout_builder\Entity\LayoutEntityDisplayInterface $display
++   *   The entity display.
++   *
++   * @return \Drupal\Core\Entity\Query\QueryInterface
++   *   The query object that retrieves an entity's layout overrides.
++   */
++  protected function getOverrideQuery(LayoutEntityDisplayInterface $display) {
++    $entity_type = $this->entityTypeManager->getDefinition($display->getTargetEntityTypeId());
++    $query = $this->entityTypeManager->getStorage($display->getTargetEntityTypeId())->getQuery()
++      ->accessCheck(FALSE)
++      ->exists(OverridesSectionStorage::FIELD_NAME);
++    if ($bundle_key = $entity_type->getKey('bundle')) {
++      $query->condition($bundle_key, $display->getTargetBundle());
++    }
++    return $query;
++  }
++
++}
+diff --git a/core/modules/layout_builder/src/Routing/LayoutBuilderRoutesTrait.php b/core/modules/layout_builder/src/Routing/LayoutBuilderRoutesTrait.php
+index aebc9755655b8f9f375e1825f0fe6eb6366d6321..617ad47487c18b12f82830e0d13b3c0a947b0d53 100644
+--- a/core/modules/layout_builder/src/Routing/LayoutBuilderRoutesTrait.php
++++ b/core/modules/layout_builder/src/Routing/LayoutBuilderRoutesTrait.php
+@@ -97,6 +97,15 @@ protected function buildLayoutRoutes(RouteCollection $collection, SectionStorage
+         ->setRequirements($requirements)
+         ->setOptions($disable_options);
+       $collection->add("$route_name_prefix.disable", $route);
++
++      $revert_all_defaults = $disable_defaults;
++      $revert_all_defaults['_form'] = '\Drupal\layout_builder\Form\RevertAllConfirmForm';
++      $revert_all_options = $disable_options;
++      $revertAllRoute = (new Route("$path/revert-all"))
++        ->setDefaults($revert_all_defaults)
++        ->setRequirements($requirements)
++        ->setOptions($revert_all_options);
++      $collection->add("$route_name_prefix.confirm_revert_all", $revertAllRoute);
+     }
+   }
+ 
+diff --git a/core/modules/layout_builder/tests/src/Functional/LayoutBuilderUninstallTest.php b/core/modules/layout_builder/tests/src/Functional/LayoutBuilderUninstallTest.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..6c3bde07f513116b5226e2e14ca0f6f4769718c0
+--- /dev/null
++++ b/core/modules/layout_builder/tests/src/Functional/LayoutBuilderUninstallTest.php
+@@ -0,0 +1,164 @@
++<?php
++
++namespace Drupal\Tests\layout_builder\Functional;
++
++use Drupal\Tests\BrowserTestBase;
++
++/**
++ * Tests uninstall of Layout Builder when overrides present.
++ *
++ * @group layout_builder
++ */
++class LayoutBuilderUninstallTest extends BrowserTestBase {
++
++  /**
++   * Warning text that appears when Layout Builder cant be uninstalled.
++   */
++  const UNINSTALL_WARNING = 'The following reason prevents Layout Builder from being uninstalled';
++
++  /**
++   * Label for the button that removes overrides and disables Layout Builder.
++   */
++  const REVERT_ALL_LABEL = 'Disable Layout Builder for this display and revert all layout overrides';
++
++  /**
++   * {@inheritdoc}
++   */
++  protected static $modules = [
++    'layout_builder',
++    'node',
++  ];
++
++  /**
++   * {@inheritdoc}
++   */
++  protected $defaultTheme = 'stark';
++
++  /**
++   * {@inheritdoc}
++   */
++  protected function setUp(): void {
++    parent::setUp();
++
++    $this->drupalLogin($this->drupalCreateUser([
++      'configure any layout',
++      'administer node display',
++      'administer modules',
++    ]));
++
++    // We need more then one content type for this test.
++    $this->createContentType(['type' => 'first_bundle']);
++    $this->createContentType(['type' => 'second_bundle']);
++  }
++
++  /**
++   * Enables then creates a layout override in a bundle.
++   *
++   * @param string $bundle
++   *   The node bundle.
++   */
++  protected function enableOverridesThenCreateNode($bundle) {
++    $page = $this->getSession()->getPage();
++    $assert_session = $this->assertSession();
++
++    $this->drupalGet("admin/structure/types/manage/$bundle/display/default");
++    $this->submitForm(['layout[enabled]' => TRUE], 'Save');
++    $this->submitForm(['layout[allow_custom]' => TRUE], 'Save');
++
++    $node = $this->createNode([
++      'type' => $bundle,
++      'body' => [
++        [
++          'value' => 'The node body',
++        ],
++      ],
++    ]);
++    $nid = $node->id();
++    $this->drupalGet("node/$nid/layout");
++
++    $assert_session->elementExists('css', '.layout-builder__message.layout-builder__message--overrides');
++    $page->clickLink('Add block');
++    $page->clickLink('Powered by Drupal');
++    $page->fillField('settings[label]', 'This is an override');
++    $page->checkField('settings[label_display]');
++    $page->pressButton('Add block');
++    $page->pressButton('Save layout');
++    $assert_session->pageTextContains('This is an override');
++
++    $overrides_for_bundle = $this->getOverridesForBundle($bundle);
++    $this->assertCount(1, $overrides_for_bundle);
++  }
++
++  /**
++   * Get all overrides belonging to a bundle.
++   *
++   * @param string $bundle
++   *   The node bundle.
++   */
++  protected function getOverridesForBundle($bundle) {
++    return \Drupal::entityQuery('node')
++      ->accessCheck(FALSE)
++      ->condition('type', $bundle)
++      ->exists('layout_builder__layout')
++      ->execute();
++  }
++
++  /**
++   * Reverts layout overrides for a bundle.
++   *
++   * @param string $bundle
++   *   The node bundle.
++   * @param bool $last_bundle_with_overrides
++   *   Set to TRUE if this is the only bundle with overrides.
++   */
++  protected function revertLayoutsForBundle($bundle, $last_bundle_with_overrides = FALSE) {
++    $page = $this->getSession()->getPage();
++    $assert_session = $this->assertSession();
++
++    $this->drupalGet("admin/structure/types/manage/$bundle/display/default");
++    $assert_session->fieldDisabled('layout[enabled]');
++    $assert_session->fieldDisabled('layout[allow_custom]');
++    $page->pressButton(static::REVERT_ALL_LABEL);
++    $assert_session->addressEquals("admin/structure/types/manage/$bundle/display/default/layout/revert-all");
++    $this->submitForm([], 'Confirm');
++    $assert_session->addressEquals("admin/structure/types/manage/$bundle/display/default");
++    $this->submitForm(['layout[allow_custom]' => FALSE], 'Save');
++    $this->submitForm(['layout[enabled]' => FALSE], 'Save');
++  }
++
++  /**
++   * Test.
++   */
++  public function testUninstallWithOverrides() {
++    $assert_session = $this->assertSession();
++    $page = $this->getSession()->getPage();
++
++    $this->drupalGet('admin/modules/uninstall');
++    $assert_session->pageTextNotContains(static::UNINSTALL_WARNING);
++
++    foreach (['first_bundle', 'second_bundle'] as $bundle) {
++      $this->enableOverridesThenCreateNode($bundle);
++    }
++
++    $this->drupalGet('admin/modules/uninstall');
++    $assert_session->pageTextContains(static::UNINSTALL_WARNING);
++
++    $this->revertLayoutsForBundle('first_bundle');
++    $this->drupalGet('admin/modules/uninstall');
++    $assert_session->pageTextContains(static::UNINSTALL_WARNING);
++
++    $this->revertLayoutsForBundle('second_bundle', TRUE);
++    $this->drupalGet('admin/modules/uninstall');
++    $assert_session->pageTextNotContains(static::UNINSTALL_WARNING);
++
++    $this->submitForm(['uninstall[layout_builder]' => TRUE], 'Uninstall');
++    $assert_session->pageTextContains('first_bundle content items');
++    $assert_session->pageTextContains('second_bundle content items');
++    $assert_session->pageTextContains('Would you like to continue with uninstalling the above?');
++    $page->pressButton('Uninstall');
++    $assert_session->addressEquals('admin/modules/uninstall');
++    $assert_session->pageTextContains('The selected modules have been uninstalled.');
++    $assert_session->pageTextNotContains('Layout Builder');
++  }
++
++}
+diff --git a/core/modules/layout_builder/tests/src/Unit/DefaultsSectionStorageTest.php b/core/modules/layout_builder/tests/src/Unit/DefaultsSectionStorageTest.php
+index 46b8de007a42d7e81a008102be2fb5e202e1fc6c..1c2e36f51c9197794b69c232d07f7d894f46db2f 100644
+--- a/core/modules/layout_builder/tests/src/Unit/DefaultsSectionStorageTest.php
++++ b/core/modules/layout_builder/tests/src/Unit/DefaultsSectionStorageTest.php
+@@ -342,6 +342,25 @@ public function testBuildRoutes(): void {
+           ],
+         ]
+       ),
++      'layout_builder.defaults.with_bundle_key.confirm_revert_all' => new Route(
++        '/admin/entity/whatever/display/{view_mode_name}/layout/revert-all',
++        [
++          'entity_type_id' => 'with_bundle_key',
++          'bundle_key' => 'my_bundle_type',
++          'section_storage_type' => 'defaults',
++          'section_storage' => '',
++          '_form' => '\Drupal\layout_builder\Form\RevertAllConfirmForm',
++        ],
++        [
++          '_field_ui_view_mode_access' => 'administer with_bundle_key display',
++          '_layout_builder_access' => 'view',
++        ],
++        [
++          'parameters' => [
++            'section_storage' => ['layout_builder_tempstore' => TRUE],
++          ],
++        ]
++      ),
+       'layout_builder.defaults.with_bundle_parameter.view' => new Route(
+         '/admin/entity/{bundle}/display/{view_mode_name}/layout',
+         [
+@@ -401,6 +420,24 @@ public function testBuildRoutes(): void {
+           ],
+         ]
+       ),
++      'layout_builder.defaults.with_bundle_parameter.confirm_revert_all' => new Route(
++        '/admin/entity/{bundle}/display/{view_mode_name}/layout/revert-all',
++        [
++          'entity_type_id' => 'with_bundle_parameter',
++          'section_storage_type' => 'defaults',
++          'section_storage' => '',
++          '_form' => '\Drupal\layout_builder\Form\RevertAllConfirmForm',
++        ],
++        [
++          '_field_ui_view_mode_access' => 'administer with_bundle_parameter display',
++          '_layout_builder_access' => 'view',
++        ],
++        [
++          'parameters' => [
++            'section_storage' => ['layout_builder_tempstore' => TRUE],
++          ],
++        ]
++      ),
+     ];
+ 
+     $collection = new RouteCollection();
