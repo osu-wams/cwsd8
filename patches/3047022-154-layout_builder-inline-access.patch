@@ -1,8 +1,8 @@
 diff --git a/core/modules/block_content/src/BlockContentAccessControlHandler.php b/core/modules/block_content/src/BlockContentAccessControlHandler.php
-index 13d4fc1d0eb..a21ba098a19 100644
+index 3b36614e151..44a48ad0bfe 100644
 --- a/core/modules/block_content/src/BlockContentAccessControlHandler.php
 +++ b/core/modules/block_content/src/BlockContentAccessControlHandler.php
-@@ -88,7 +88,7 @@ protected function checkAccess(EntityInterface $entity, $operation, AccountInter
+@@ -93,7 +93,7 @@ protected function checkAccess(EntityInterface $entity, $operation, AccountInter
        $dependency = $entity->getAccessDependency();
        if (empty($dependency)) {
          // If an access dependency has not been set let modules set one.
@@ -12,27 +12,27 @@ index 13d4fc1d0eb..a21ba098a19 100644
          $dependency = $event->getAccessDependency();
          if (empty($dependency)) {
 diff --git a/core/modules/block_content/src/Event/BlockContentGetDependencyEvent.php b/core/modules/block_content/src/Event/BlockContentGetDependencyEvent.php
-index 423d89f2f81..717112d36e7 100644
+index 423d89f2f81..21adba392c7 100644
 --- a/core/modules/block_content/src/Event/BlockContentGetDependencyEvent.php
 +++ b/core/modules/block_content/src/Event/BlockContentGetDependencyEvent.php
-@@ -14,28 +14,18 @@
+@@ -13,13 +13,6 @@
+  */
  class BlockContentGetDependencyEvent extends Event {
  
-   /**
+-  /**
 -   * The block content entity.
 -   *
 -   * @var \Drupal\block_content\BlockContentInterface
 -   */
 -  protected $blockContent;
 -
--  /**
--   * The dependency.
--   *
--   * @var \Drupal\Core\Access\AccessibleInterface
--   */
--  protected $accessDependency;
--
--  /**
+   /**
+    * The dependency.
+    *
+@@ -28,14 +21,18 @@ class BlockContentGetDependencyEvent extends Event {
+   protected $accessDependency;
+ 
+   /**
 -   * BlockContentGetDependencyEvent constructor.
 +   * Constructs a new BlockContentGetDependencyEvent object.
     *
@@ -52,7 +52,7 @@ index 423d89f2f81..717112d36e7 100644
  
    /**
     * Gets the block content entity.
-@@ -47,6 +37,16 @@ public function getBlockContentEntity() {
+@@ -47,6 +44,16 @@ public function getBlockContentEntity() {
      return $this->blockContent;
    }
  

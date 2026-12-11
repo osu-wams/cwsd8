@@ -1,0 +1,14 @@
+diff --git a/core/modules/filter/src/Plugin/Filter/FilterCaption.php b/core/modules/filter/src/Plugin/Filter/FilterCaption.php
+index 3e695bebbd115fd39fe00723d79776b71687ae2d..d7a0e4c41fb2fa48cc84e2db445e81d83fcad63f 100644
+--- a/core/modules/filter/src/Plugin/Filter/FilterCaption.php
++++ b/core/modules/filter/src/Plugin/Filter/FilterCaption.php
+@@ -100,7 +100,8 @@ public function process($text, $langcode) {
+         // bubble up the value of the class attribute of the captioned element,
+         // this allows it to collaborate with e.g. the filter_align filter.
+         $tag = $node->tagName;
+-        $classes = $node->getAttribute('class');
++        $viewmode = ($node->getAttribute('data-view-mode')) ? $node->getAttribute('data-view-mode') : 'default';
++        $classes = $node->getAttribute('class') . ' view-mode--' . $viewmode;
+         $node->removeAttribute('class');
+         $node = ($node->parentNode->tagName === 'a') ? $node->parentNode : $node;
+         $filter_caption = [
