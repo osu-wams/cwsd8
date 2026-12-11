@@ -4,7 +4,7 @@
 # ==============================================================================
 
 IMAGE=osuwams/drupal
-MAJOR_VERSION=10
+MAJOR_VERSION=11
 TAG_LATEST=$(MAJOR_VERSION)-latest
 TAG_WEB_SERVER=$(MAJOR_VERSION)-apache
 IMAGE_LATEST=$(IMAGE):$(TAG_LATEST)
