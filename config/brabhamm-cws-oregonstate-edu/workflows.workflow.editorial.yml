@@ -1,0 +1,120 @@
+uuid: 94b364b7-a297-4d36-a866-6813175193f4
+langcode: en
+status: true
+dependencies:
+  config:
+    - node.type.academic_calendar_item
+    - node.type.osu_profile
+    - node.type.osu_simple_tabs
+    - node.type.page
+    - node.type.season_tickets
+    - node.type.story
+    - node.type.test_all_the_things
+    - node.type.webform
+  module:
+    - content_moderation
+id: editorial
+label: Editorial
+type: content_moderation
+type_settings:
+  states:
+    archived:
+      label: Archived
+      weight: 1
+      published: false
+      default_revision: true
+    draft:
+      label: Draft
+      weight: -2
+      published: false
+      default_revision: false
+    needs_review:
+      label: 'Needs Review'
+      weight: -1
+      published: false
+      default_revision: false
+    preserve:
+      label: Preserved
+      weight: 2
+      published: true
+      default_revision: true
+    published:
+      label: Published
+      weight: 0
+      published: true
+      default_revision: true
+  transitions:
+    archive:
+      label: Archive
+      from:
+        - published
+      to: archived
+      weight: 1
+    archived_draft:
+      label: 'Restore to Draft'
+      from:
+        - archived
+      to: draft
+      weight: 2
+    archived_published:
+      label: Restore
+      from:
+        - archived
+      to: published
+      weight: 3
+    changes_required:
+      label: 'Changes Required'
+      from:
+        - needs_review
+      to: draft
+      weight: -2
+    create_new_draft:
+      label: 'Create New Draft'
+      from:
+        - draft
+        - published
+      to: draft
+      weight: -5
+    force_publish:
+      label: 'Force Publish'
+      from:
+        - draft
+      to: published
+      weight: 0
+    keep_in_review:
+      label: 'Keep in Review'
+      from:
+        - needs_review
+      to: needs_review
+      weight: -3
+    preserve:
+      label: Preserve
+      from:
+        - archived
+        - published
+      to: preserve
+      weight: 4
+    publish:
+      label: Publish
+      from:
+        - needs_review
+        - published
+      to: published
+      weight: -1
+    send_to_review:
+      label: 'Send to Review'
+      from:
+        - draft
+      to: needs_review
+      weight: -4
+  entity_types:
+    node:
+      - academic_calendar_item
+      - osu_profile
+      - osu_simple_tabs
+      - page
+      - season_tickets
+      - story
+      - test_all_the_things
+      - webform
+  default_moderation_state: draft

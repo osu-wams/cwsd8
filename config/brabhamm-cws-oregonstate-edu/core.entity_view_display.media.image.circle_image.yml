@@ -1,0 +1,57 @@
+uuid: 39f573b1-483a-4ecc-9404-e24a2d82ba2a
+langcode: en
+status: true
+dependencies:
+  config:
+    - core.entity_view_mode.media.circle_image
+    - field.field.media.image.field_media_caption
+    - field.field.media.image.field_media_height
+    - field.field.media.image.field_media_image
+    - field.field.media.image.field_media_width
+    - image.style.circle_image
+    - media.type.image
+  module:
+    - image
+    - layout_builder
+    - text_field_formatter
+third_party_settings:
+  layout_builder:
+    enabled: false
+    allow_custom: false
+_core:
+  default_config_hash: qq58sN45oarqaG0MzuSdh9TGmDC0JCghEBFji5El5_4
+id: media.image.circle_image
+targetEntityType: media
+bundle: image
+mode: circle_image
+content:
+  field_media_caption:
+    type: text_field_formatter
+    label: hidden
+    settings:
+      wrap_tag: ''
+      wrap_class: ''
+      wrap_attributes: ''
+      override_link_label: ''
+      link_to_entity: 0
+    third_party_settings: {  }
+    weight: 1
+    region: content
+  field_media_image:
+    type: image
+    label: visually_hidden
+    settings:
+      image_link: ''
+      image_style: circle_image
+      image_loading:
+        attribute: lazy
+    third_party_settings: {  }
+    weight: 0
+    region: content
+hidden:
+  created: true
+  field_media_height: true
+  field_media_width: true
+  name: true
+  thumbnail: true
+  uid: true
