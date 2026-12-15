@@ -16,7 +16,7 @@ $settings['trusted_host_patterns'] = [
 ];
 $salt = getenv('DRUPAL_HASH_SALT');
 
-if ($salt === FALSE || $salt = '') {
+if ($salt === FALSE || $salt == '') {
     $salt_file = $app_root . '/' . $site_path . '/.hash_salt';
     $salt = trim(file_get_contents($salt_file));
 }
