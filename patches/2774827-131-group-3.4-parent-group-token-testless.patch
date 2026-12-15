@@ -1,0 +1,100 @@
+diff --git a/group.tokens.inc b/group.tokens.inc
+index 90afbb6..637096d 100644
+--- a/group.tokens.inc
++++ b/group.tokens.inc
+@@ -24,3 +24,11 @@ function group_token_info() {
+ function group_tokens($type, $tokens, array $data, array $options, BubbleableMetadata $bubbleable_metadata) {
+   return \Drupal::service(TokenHooks::class)->tokens($type, $tokens, $data, $options, $bubbleable_metadata);
+ }
++
++/**
++ * Implements hook_token_info_alter().
++ */
++#[LegacyHook]
++function group_token_info_alter(array &$data) {
++  \Drupal::service(TokenHooks::class)->tokenInfoAlter($data);
++}
+diff --git a/src/Hook/TokenHooks.php b/src/Hook/TokenHooks.php
+index bcc7f89..f1bdc05 100644
+--- a/src/Hook/TokenHooks.php
++++ b/src/Hook/TokenHooks.php
+@@ -5,6 +5,7 @@ declare(strict_types=1);
+ namespace Drupal\group\Hook;
+ 
+ use Drupal\Core\Datetime\DateFormatterInterface;
++use Drupal\Core\Entity\EntityInterface;
+ use Drupal\Core\Entity\EntityTypeManagerInterface;
+ use Drupal\Core\Hook\Attribute\Hook;
+ use Drupal\Core\Language\LanguageInterface;
+@@ -15,6 +16,7 @@ use Drupal\Core\StringTranslation\TranslationInterface;
+ use Drupal\Core\Utility\Token;
+ use Drupal\group\Entity\GroupInterface;
+ use Drupal\group\Entity\GroupRelationshipInterface;
++use Drupal\group\Entity\Storage\GroupRelationshipStorageInterface;
+ 
+ /**
+  * Token hook implementations for Group.
+@@ -149,6 +151,22 @@ final class TokenHooks {
+     return ['types' => $types, 'tokens' => $tokens];
+   }
+ 
++  /**
++   * Implements hook_token_info_alter().
++   */
++  #[Hook('token_info_alter')]
++  public function tokenInfoAlter(array &$data): void {
++    if (!isset($data['tokens']['node']) || isset($data['tokens']['node']['group'])) {
++      return;
++    }
++
++    $data['tokens']['node']['group'] = [
++      'name' => $this->t('Group'),
++      'description' => $this->t("The parent group of the node."),
++      'type' => 'group',
++    ];
++  }
++
+   /**
+    * Implements hook_tokens().
+    */
+@@ -298,6 +316,40 @@ final class TokenHooks {
+         }
+       }
+     }
++    elseif ($type == 'node' && !empty($data[$type])) {
++      $node = $data['node'];
++      if (!$node instanceof EntityInterface || $node->getEntityTypeId() !== 'node') {
++        return $replacements;
++      }
++
++      $storage = $this->entityTypeManager->getStorage('group_relationship');
++      assert($storage instanceof GroupRelationshipStorageInterface);
++      $group_relationships = $storage->loadByEntity($node);
++
++      if (!empty($group_relationships)) {
++        // Keep behavior deterministic when a node belongs to multiple groups.
++        ksort($group_relationships);
++        $group_relationship = reset($group_relationships);
++        assert($group_relationship instanceof GroupRelationshipInterface);
++        $group = $group_relationship->getGroup();
++
++        if (isset($tokens['group'])) {
++          $bubbleable_metadata->addCacheableDependency($group);
++          $replacements[$tokens['group']] = $group->label();
++        }
++
++        if ($group_tokens = $this->token->findWithPrefix($tokens, 'group')) {
++          $replacements += $this->token->generate('group', $group_tokens, ['group' => $group], $options, $bubbleable_metadata);
++        }
++      }
++      else {
++        foreach ($tokens as $name => $original) {
++          if ($name === 'group' || str_starts_with($name, 'group:')) {
++            $replacements[$original] = '';
++          }
++        }
++      }
++    }
+ 
+     return $replacements;
+   }
