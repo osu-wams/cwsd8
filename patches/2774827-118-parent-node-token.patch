@@ -1,45 +1,6 @@
-diff --git a/group.tokens.inc b/group.tokens.inc
-index 686b2756bd7d49bbd89b4ea7a3633473c933bc7b..69e30ecffc8f9d490b4c3aeb917da54eea88c93a 100644
---- a/group.tokens.inc
-+++ b/group.tokens.inc
-@@ -172,10 +172,6 @@ function group_tokens($type, $tokens, array $data, array $options, BubbleableMet
-           $replacements[$original] = $group->language()->getId();
-           break;
- 
--        case 'url':
--          $replacements[$original] = $group->toUrl('canonical', $url_options)->toString();
--          break;
--
-         case 'edit-url':
-           $replacements[$original] = $group->toUrl('edit-form', $url_options)->toString();
-           break;
-@@ -198,6 +194,12 @@ function group_tokens($type, $tokens, array $data, array $options, BubbleableMet
-           $bubbleable_metadata->addCacheableDependency($date_format);
-           $replacements[$original] = \Drupal::service('date.formatter')->format($group->getChangedTime(), 'medium', '', NULL, $langcode);
-           break;
-+
-+        case 'url':
-+          $url = $group->toUrl('canonical', $url_options);
-+          $bubbleable_metadata->addCacheableDependency($url);
-+          $replacements[$original] = $url->toString();
-+          break;
-       }
-     }
- 
-@@ -213,6 +215,10 @@ function group_tokens($type, $tokens, array $data, array $options, BubbleableMet
-     if ($changed_tokens = $token_service->findWithPrefix($tokens, 'changed')) {
-       $replacements += $token_service->generate('date', $changed_tokens, ['date' => $group->getChangedTime()], $options, $bubbleable_metadata);
-     }
-+
-+    if ($url_tokens = $token_service->findWithPrefix($tokens, 'url')) {
-+      $replacements += $token_service->generate('url', $url_tokens, ['url' => $group->toUrl()], $options, $bubbleable_metadata);
-+    }
-   }
-   elseif ($type == 'group_relationship' && !empty($data[$type])) {
-     $group_relationship = $data['group_relationship'];
 diff --git a/modules/gnode/gnode.tokens.inc b/modules/gnode/gnode.tokens.inc
 new file mode 100644
-index 0000000000000000000000000000000000000000..d605c212f80f919a445f7ac48fd192d31086c476
+index 0000000..d605c21
 --- /dev/null
 +++ b/modules/gnode/gnode.tokens.inc
 @@ -0,0 +1,98 @@
@@ -141,3 +102,42 @@ index 0000000000000000000000000000000000000000..d605c212f80f919a445f7ac48fd192d3
 +
 +  return $replacements;
 +}
+diff --git a/src/Hook/TokenHooks.php b/src/Hook/TokenHooks.php
+index bcc7f89..b555108 100644
+--- a/src/Hook/TokenHooks.php
++++ b/src/Hook/TokenHooks.php
+@@ -196,10 +196,6 @@ final class TokenHooks {
+             $replacements[$original] = $group->language()->getId();
+             break;
+ 
+-          case 'url':
+-            $replacements[$original] = $group->toUrl('canonical', $url_options)->toString();
+-            break;
+-
+           case 'edit-url':
+             $replacements[$original] = $group->toUrl('edit-form', $url_options)->toString();
+             break;
+@@ -222,6 +218,12 @@ final class TokenHooks {
+             $bubbleable_metadata->addCacheableDependency($date_format);
+             $replacements[$original] = $this->dateFormatter->format($group->getChangedTime(), 'medium', '', NULL, $langcode);
+             break;
++
++          case 'url':
++            $url = $group->toUrl('canonical', $url_options);
++            $bubbleable_metadata->addCacheableDependency($url);
++            $replacements[$original] = $url->toString();
++            break;
+         }
+       }
+ 
+@@ -237,6 +239,10 @@ final class TokenHooks {
+       if ($changed_tokens = $this->token->findWithPrefix($tokens, 'changed')) {
+         $replacements += $this->token->generate('date', $changed_tokens, ['date' => $group->getChangedTime()], $options, $bubbleable_metadata);
+       }
++
++      if ($url_tokens = $this->token->findWithPrefix($tokens, 'url')) {
++        $replacements += $this->token->generate('url', $url_tokens, ['url' => $group->toUrl()], $options, $bubbleable_metadata);
++      }
+     }
+     elseif ($type == 'group_relationship' && !empty($data[$type])) {
+       $group_relationship = $data['group_relationship'];
