@@ -264,8 +264,7 @@ final class InlineBlockParagraphsRevisionRepairCommand extends Command {
           continue;
         }
 
-        $defaultRevisionId = (int) $defaultBlock
-          ->getRevisionId();
+        $defaultRevisionId = (int) $defaultBlock->getRevisionId();
 
         if ($layoutRevisionId === $defaultRevisionId) {
           continue;
