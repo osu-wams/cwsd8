@@ -12,46 +12,43 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 #[AsCommand(
-    name: self::NAME,
-    description: 'Fix the allow other condition in Block Visibility Groups'
+  name: self::NAME,
+  description: 'Fix the allow other condition in Block Visibility Groups'
 )]
-final class BVGFixConditionCommand extends Command
-{
+final class BVGFixConditionCommand extends Command {
 
-    use AutowireTrait;
+  use AutowireTrait;
 
-    public const string NAME = 'osu:bvg-fix-condition';
+  public const string NAME = 'osu:bvg-fix-condition';
 
-    public function __construct(
-        private readonly ConfigFactoryInterface $configFactory,
-    ) {
-        parent::__construct();
+  public function __construct(
+    private readonly ConfigFactoryInterface $configFactory,
+  ) {
+    parent::__construct();
+  }
+
+  /**
+   * Update every Block Visibility Group to fix an issue from migrations.
+   */
+  public function doExecute(InputInterface $input, OutputInterface $output): void {
+    $io = new DrushStyle($input, $output);
+    $blockVisibilityGroups = $this->configFactory->listAll('block_visibility_groups.block_visibility_group.');
+
+    foreach ($blockVisibilityGroups as $blockVisibilityGroup) {
+      $io->info(\sprintf('Working on %s', $blockVisibilityGroup));
+      $blockVisibilityGroupConfig = $this->configFactory->getEditable($blockVisibilityGroup);
+      $blockVisibilityGroupConfig->set('allow_other_conditions', FALSE);
+      $blockVisibilityGroupConfig->save();
     }
+  }
 
-    /**
-     * Update every Block Visibility Group to fix an issue from migrations.
-     */
-    public function doExecute(InputInterface $input, OutputInterface $output): void
-    {
-        $io = new DrushStyle($input, $output);
-        $blockVisibilityGroups = $this->configFactory->listAll('block_visibility_groups.block_visibility_group.');
+  #[\Override]
+  public function execute(InputInterface $input, OutputInterface $output): int {
+    $this->doExecute($input, $output);
+    $io = new DrushStyle($input, $output);
+    $io->success('Done');
 
-        foreach ($blockVisibilityGroups as $blockVisibilityGroup) {
-            $io->info(\sprintf('Working on %s', $blockVisibilityGroup));
-            $blockVisibilityGroupConfig = $this->configFactory->getEditable($blockVisibilityGroup);
-            $blockVisibilityGroupConfig->set('allow_other_conditions', false);
-            $blockVisibilityGroupConfig->save();
-        }
-    }
-
-    #[\Override]
-    public function execute(InputInterface $input, OutputInterface $output): int
-    {
-        $this->doExecute($input, $output);
-        $io = new DrushStyle($input, $output);
-        $io->success('Done');
-
-        return Command::SUCCESS;
-    }
+    return Command::SUCCESS;
+  }
 
 }

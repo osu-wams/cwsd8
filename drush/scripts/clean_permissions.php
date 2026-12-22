@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * @file
  * Script to help cleanup the not existing permissions from your roles.
@@ -14,22 +16,22 @@
  */
 $entity_type_manager = Drupal::entityTypeManager();
 $permissions = array_keys(
-    Drupal::service('user.permissions')
+  Drupal::service('user.permissions')
     ->getPermissions()
 );
 /**
  * @var \Drupal\user\RoleInterface[] $roles
-*/
+ */
 $roles = $entity_type_manager->getStorage('user_role')->loadMultiple();
 
 foreach ($roles as $role) {
-    $role_permissions = $role->getPermissions();
-    $differences = array_diff($role_permissions, $permissions);
+  $role_permissions = $role->getPermissions();
+  $differences = array_diff($role_permissions, $permissions);
 
-    if ($differences) {
-        foreach ($differences as $permission) {
-            $role->revokePermission($permission);
-        }
-        $role->save();
+  if ($differences) {
+    foreach ($differences as $permission) {
+      $role->revokePermission($permission);
     }
+    $role->save();
+  }
 }
