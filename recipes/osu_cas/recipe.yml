@@ -1,0 +1,35 @@
+name: "OSU CAS"
+description: "Provides settings to connect to OSU CAS Servers"
+type: "Administration"
+install:
+  - cas
+  - cas_attributes
+
+config:
+  actions:
+    cas.settings:
+      simpleConfigUpdate:
+        server.version: "2.0"
+        server.hostname: "login.oregonstate.edu"
+        server.path: "/cas"
+        forced_login.enabled: true
+        forced_login.pages: "/user/login\r\n/login\r\n/admin"
+        logout.cas_logout: true
+        user_accounts.email_hostname: "oregonstate.edu"
+        login_link_enabled: true
+        login_link_label: "OSU Login"
+        login_success_message: "Welcome!"
+    cas_attributes.settings:
+      simpleConfigUpdate:
+        field.sync_frequency: 2
+        field.overwrite: true
+        field.mappings.name: "[cas:attribute:givenName] [cas:attribute:surname]"
+        field.mappings.mail: "[cas:attribute:osuprimarymail]"
+        role.sync_frequency: 2
+        role.mappings:
+          - rid: dx_administrator
+            attribute: entitlement_drupal
+            value: "urn:mace:oregonstate.edu:entitlement:drupal-admin"
+            method: exact_any
+            negate: false
+            remove_without_match: true
