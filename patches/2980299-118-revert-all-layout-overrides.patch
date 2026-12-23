@@ -9,11 +9,11 @@ index a6cedf51c96eb22e1f0a9364cb80aa289986d3c9..22494799d8b1ddb8e510b20ee5382589
 +use Drupal\layout_builder\LayoutDisplayHelperTrait;
  use Drupal\layout_builder\Plugin\SectionStorage\OverridesSectionStorage;
  use Drupal\layout_builder\SectionStorageInterface;
- 
+
 @@ -18,6 +19,8 @@
   */
  class LayoutBuilderEntityViewDisplayForm extends EntityViewDisplayEditForm {
- 
+
 +  use LayoutDisplayHelperTrait;
 +
    /**
@@ -59,11 +59,11 @@ index a6cedf51c96eb22e1f0a9364cb80aa289986d3c9..22494799d8b1ddb8e510b20ee5382589
 +    $query = $this->getOverrideQuery($display);
      return (bool) $query->count()->execute();
    }
- 
+
 @@ -238,4 +244,16 @@ protected function buildExtraFieldRow($field_id, $extra_field) {
      return parent::buildExtraFieldRow($field_id, $extra_field);
    }
- 
+
 +  /**
 +   * Send a user to the confirmation route with route params to get back here.
 +   *
@@ -159,7 +159,7 @@ index 0000000000000000000000000000000000000000..fdad2e6ae818e73a51da5ea0c061a424
 +  /**
 +   * {@inheritdoc}
 +   */
-+  public function buildForm(array $form, FormStateInterface $form_state, DefaultsSectionStorageInterface $section_storage = NULL) {
++  public function buildForm(array $form, FormStateInterface $form_state, ?DefaultsSectionStorageInterface $section_storage = NULL) {
 +    $this->sectionStorage = $section_storage;
 +    $this->entity = $this->sectionStorage->getContextValue('display');
 +
@@ -314,7 +314,7 @@ index aebc9755655b8f9f375e1825f0fe6eb6366d6321..617ad47487c18b12f82830e0d13b3c0a
 +      $collection->add("$route_name_prefix.confirm_revert_all", $revertAllRoute);
      }
    }
- 
+
 diff --git a/core/modules/layout_builder/tests/src/Functional/LayoutBuilderUninstallTest.php b/core/modules/layout_builder/tests/src/Functional/LayoutBuilderUninstallTest.php
 new file mode 100644
 index 0000000000000000000000000000000000000000..6c3bde07f513116b5226e2e14ca0f6f4769718c0
@@ -538,5 +538,5 @@ index 46b8de007a42d7e81a008102be2fb5e202e1fc6c..1c2e36f51c9197794b69c232d07f7d89
 +        ]
 +      ),
      ];
- 
+
      $collection = new RouteCollection();
